@@ -62,3 +62,15 @@ A free instance may sleep when idle.
 Web search, file uploads/analysis, persistent memory, voice, sandboxed code execution, and external app actions are not implemented yet. Task history and chat history are currently in memory/browser session and do not persist across restarts or page reloads. The app should remain private until authentication is added. Do not expose it publicly with sensitive operations enabled.
 
 No SQLite or Supabase is used.
+
+
+## Admin authentication
+
+The dashboard API is protected by a signed, HTTP-only, secure session cookie. Before using the dashboard, set both secrets in Render → SOUL AI service → Environment:
+
+- \`SOUL_ADMIN_PASSWORD\`: a strong, unique admin password.
+- \`SOUL_SESSION_SECRET\`: a long random secret used to sign sessions (use at least 32 random bytes).
+
+Do not reuse passwords or commit either secret to GitHub. If either variable is missing, protected API routes remain locked. Sessions expire after seven days. The health endpoint remains public for Render health checks.
+
+The login protects dashboard API endpoints; it is not a substitute for a full multi-user identity system or a production security audit.
