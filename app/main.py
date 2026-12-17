@@ -117,13 +117,41 @@ def model_configured() -> bool:
     config = get_model_config()
     return bool(config["api_key"] and config["model"])
 
+
+def local_core_answer(messages: list[dict], agent_id: str) -> str:
+    """Deterministic no-key fallback; never misrepresented as a trained LLM."""
+    user_text = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "").strip()
+    lower = user_text.lower()
+    role = next((a for a in AGENTS if a["id"] == agent_id), AGENTS[0])
+    if any(x in lower for x in ("привет", "здравствуй", "hello", "hi")) and len(lower) < 100:
+        return ("Привет! Я SOUL ASTRA 6.3 в режиме SOUL LOCAL CORE. Ядро работает без API-ключа. "
+                "Могу маршрутизировать задачи и помогать с планированием. Для свободного глубокого диалога нужна подключённая языковая модель.")
+    if any(x in lower for x in ("кто ты", "что ты умеешь", "возможности", "what can you do")):
+        return ("Я — SOUL ASTRA 6.3. Сейчас активен автономный локальный режим без внешней языковой модели.\n\n"
+                "Доступно: маршрутизация задач по ролям, очередь задач, веб-поиск в отдельном разделе, извлечение PDF/DOCX/XLSX/CSV/TXT/MD, "
+                "локальная память браузера и голосовые функции браузера.\n\n"
+                "Ограничение: это не обученная большая языковая модель и не копия GPT-6. Я не буду выдумывать факты или результаты.")
+    if any(x in lower for x in ("сделай", "создай", "разработ", "построй", "план", "implement", "build", "develop")):
+        return (f"**SOUL LOCAL CORE · {role['name']}**\n\n"
+                "Запрос принят в автономном режиме. Рабочий цикл:\n"
+                "1. Определить измеримый результат и критерии готовности.\n"
+                "2. Разбить работу на архитектуру, реализацию и проверку.\n"
+                "3. Проверить безопасность, доступы, стоимость и устойчивость.\n"
+                "4. Подтвердить результат реальной проверкой сервиса.\n\n"
+                "Текст задачи: " + user_text[:1800] + "\n\n"
+                "Важно: сейчас это детерминированное локальное ядро, а не генеративная языковая модель.")
+    return (f"**SOUL ASTRA 6.3 · SOUL LOCAL CORE**\nАктивная роль: {role['name']} — {role['role']}.\n\n"
+            "Локальное ядро получило сообщение, но большая языковая модель не подключена. "
+            "Я не буду имитировать полноценное рассуждение или придумывать факты. "
+            "Уже доступны разделы «Задачи», «Файлы», «Поиск» и «Память».")
+
 def ask_model(messages: list[dict], agent_id: str) -> str:
     config = get_model_config()
     api_key = config["api_key"]
     model = config["model"]
     base_url = config["base_url"]
     if not api_key or not model:
-        raise HTTPException(status_code=503, detail="AI model is not configured. Add GROQ_API_KEY in Render for the free Groq model, or configure OPENAI_API_KEY and OPENAI_MODEL.")
+        return local_core_answer(messages, agent_id)
     agent = next((a for a in AGENTS if a["id"] == agent_id), AGENTS[0])
     system_prompt = (
         "You are SOUL ASTRA 6.3, the reasoning and orchestration personality of the SOUL AI platform. "
@@ -297,16 +325,16 @@ def status(_: None = Depends(require_auth)):
         total = len(TASKS)
         active = sum(t["status"] == "queued" for t in TASKS)
     return {"name":"SOUL AI","version":app.version,"core":"online",
-        "execution_mode":"model chat + safe task routing" if model_configured() else "safe task routing",
+        "execution_mode":"external language model + local orchestration" if model_configured() else "deterministic local core + safe task routing",
         "model_connected":model_configured(),"model_name":get_model_config()["model"] if model_configured() else None, "model_provider":get_model_config()["provider"] if model_configured() else None, "model_profile":"SOUL ASTRA 6.3",
         "persistent_storage":False,"agents":len(AGENTS),"tasks_total":total,"tasks_queued":active,
-        "notice":"Tasks are stored in memory and reset on restart. Chat requires an OpenAI-compatible provider configured in environment variables."}
+        "notice":"No-key local core remains available without a provider; it is not a trained generative language model. Tasks reset on restart."}
 
 @app.get("/api/capabilities")
 def capabilities(_: None = Depends(require_auth)):
     configured = model_configured()
     return {"capabilities":[
-        {"id":"chat","name":"AI chat","status":"available" if configured else "needs_provider"},
+        {"id":"chat","name":"AI chat","status":"available" if configured else "local_core"},
         {"id":"agents","name":"Specialist agents","status":"available"},
         {"id":"task_queue","name":"Task queue","status":"available"},
         {"id":"web_search","name":"Web search","status":"available"},
@@ -323,6 +351,9 @@ def chat(payload: ChatInput, _: None = Depends(require_auth)):
     if payload.agent not in {a["id"] for a in AGENTS}:
         raise HTTPException(status_code=400,detail="Unknown agent.")
     messages = [{"role":m.role,"content":m.content} for m in payload.messages]
+    if payload.agent == "team" and not model_configured():
+        answer = local_core_answer(messages, "team")
+        return {"answer":answer,"agent":"team","team":[],"model":"SOUL LOCAL CORE","provider":"Local"}
     if payload.agent == "team":
         task = messages[-1]["content"]
         perspectives = []
@@ -340,7 +371,7 @@ def chat(payload: ChatInput, _: None = Depends(require_auth)):
         return {"answer":answer,"agent":"team","team":[item["agent"] for item in perspectives],
             "model":get_model_config()["model"],"provider":get_model_config()["provider"]}
     answer = ask_model(messages,payload.agent)
-    return {"answer":answer,"agent":payload.agent,"model":get_model_config()["model"],"provider":get_model_config()["provider"]}
+    return {"answer":answer,"agent":payload.agent,"model":get_model_config()["model"] if model_configured() else "SOUL LOCAL CORE","provider":get_model_config()["provider"] if model_configured() else "Local"}
 
 @app.get("/api/agents")
 def get_agents(_: None = Depends(require_auth)):
