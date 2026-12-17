@@ -7,7 +7,12 @@ SOUL AI is a modular personal AI control center: one core orchestrator, speciali
 - OpenAI-compatible chat endpoint with selectable specialist role.
 - Configurable model provider through server environment variables; API keys are never stored in the repository.
 - Specialist roles: Developer, Researcher, Analyst, Security, DevOps, Manager.
-- Safe task routing and in-memory task journal.\n- Authenticated document text extraction for PDF, DOCX, XLSX, CSV, TXT, and Markdown files (10 MB upload cap; extracted text capped at 60,000 characters).\n- Authenticated DuckDuckGo web search with source links and snippets.\n- Browser voice input and speech playback where supported by the browser.\n- User-controlled local memory stored in the browser, with JSON import/export; optional inclusion in chat context.\n- Basic login throttling after repeated failed attempts and a logout control.
+- Safe task routing and in-memory task journal.
+- Authenticated document text extraction for PDF, DOCX, XLSX, CSV, TXT, and Markdown files (10 MB upload cap; extracted text capped at 60,000 characters).
+- Authenticated DuckDuckGo web search with source links and snippets.
+- Browser voice input and speech playback where supported by the browser.
+- User-controlled local memory stored in the browser, with JSON import/export; optional inclusion in chat context.
+- Basic login throttling after repeated failed attempts and a logout control.
 - Health, status, agents, capabilities, chat, and task API endpoints.
 - External side effects are not executed automatically.
 
