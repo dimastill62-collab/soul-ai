@@ -26,6 +26,11 @@ AGENTS = [
     {"id":"security","name":"Security","role":"Security review","description":"Checks risks, secrets, and permissions.","status":"ready"},
     {"id":"devops","name":"DevOps","role":"Infrastructure","description":"Plans deployments and monitors services.","status":"ready"},
     {"id":"manager","name":"Manager","role":"Task management","description":"Tracks progress and priorities.","status":"ready"},
+    {"id":"writer","name":"Writer","role":"Writing and editing","description":"Creates clear drafts, documentation, emails, and content.","status":"ready"},
+    {"id":"designer","name":"Product Designer","role":"UX and interface design","description":"Plans user flows, interfaces, visual systems, and accessibility.","status":"ready"},
+    {"id":"teacher","name":"Teacher","role":"Learning and explanation","description":"Explains difficult topics step by step and builds learning plans.","status":"ready"},
+    {"id":"data","name":"Data Scientist","role":"Data and statistics","description":"Analyzes datasets, metrics, trends, and quantitative questions.","status":"ready"},
+    {"id":"product","name":"Product Strategist","role":"Product planning","description":"Turns ideas into product requirements, roadmaps, and priorities.","status":"ready"},
 ]
 TASKS = []
 LOGIN_FAILURES = {}
@@ -80,6 +85,11 @@ def choose_agent(text: str) -> str:
         (("analyse","analyze","data","анал","данн"),"analyst"),
         (("security","secure","risk","безопас","уязвим"),"security"),
         (("deploy","server","hosting","render","сервер","развер"),"devops"),
+        (("email","article","write","draft","редакт","напиши текст","письмо","статья"),"writer"),
+        (("design","ui","ux","interface","дизайн","интерфейс","макет"),"designer"),
+        (("explain","learn","teach","учеб","объясни","обучение","урок"),"teacher"),
+        (("dataset","statistics","metrics","числа","статист","таблиц","данные"),"data"),
+        (("roadmap","product","feature","продукт","дорожная карта","функционал"),"product"),
     ]
     for words, agent in rules:
         if any(word in value for word in words):
