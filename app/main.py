@@ -121,6 +121,67 @@ def ask_model(messages: list[dict], agent_id: str) -> str:
     except (KeyError,ValueError,json.JSONDecodeError) as exc:
         raise HTTPException(status_code=502,detail="Invalid response from model provider.") from exc
 
+
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+MAX_EXTRACTED_CHARS = 60000
+ALLOWED_EXTENSIONS = {".txt", ".md", ".csv", ".pdf", ".docx", ".xlsx"}
+
+def extract_uploaded_text(filename: str, raw: bytes) -> str:
+    suffix = Path(filename).suffix.lower()
+    try:
+        if suffix in {".txt", ".md", ".csv"}:
+            return raw.decode("utf-8-sig")
+        from io import BytesIO
+        if suffix == ".pdf":
+            from pypdf import PdfReader
+            reader = PdfReader(BytesIO(raw))
+            if reader.is_encrypted:
+                raise HTTPException(status_code=422, detail="Password-protected PDFs are not supported.")
+            return "\\n".join(page.extract_text() or "" for page in reader.pages)
+        if suffix == ".docx":
+            from docx import Document
+            doc = Document(BytesIO(raw))
+            parts = [p.text for p in doc.paragraphs if p.text.strip()]
+            for table in doc.tables:
+                for row in table.rows:
+                    parts.append(" | ".join(cell.text.strip() for cell in row.cells))
+            return "\\n".join(parts)
+        if suffix == ".xlsx":
+            from openpyxl import load_workbook
+            book = load_workbook(BytesIO(raw), read_only=True, data_only=True)
+            parts = []
+            for sheet in book.worksheets:
+                parts.append(f"[Sheet: {sheet.title}]")
+                for row in sheet.iter_rows(values_only=True):
+                    values = [str(value) if value is not None else "" for value in row]
+                    if any(values):
+                        parts.append(" | ".join(values))
+            book.close()
+            return "\\n".join(parts)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Could not read this file. It may be damaged or unsupported: {type(exc).__name__}.") from exc
+    raise HTTPException(status_code=415, detail="Unsupported file type.")
+
+@app.post("/api/files/extract")
+async def extract_file(file: UploadFile = File(...), _: None = Depends(require_auth)):
+    filename = Path(file.filename or "upload").name
+    if Path(filename).suffix.lower() not in ALLOWED_EXTENSIONS:
+        raise HTTPException(status_code=415, detail="Supported formats: TXT, MD, CSV, PDF, DOCX, XLSX.")
+    raw = await file.read(MAX_UPLOAD_BYTES + 1)
+    await file.close()
+    if not raw:
+        raise HTTPException(status_code=400, detail="The uploaded file is empty.")
+    if len(raw) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Maximum file size is 10 MB.")
+    extracted = extract_uploaded_text(filename, raw)
+    truncated = len(extracted) > MAX_EXTRACTED_CHARS
+    extracted = extracted[:MAX_EXTRACTED_CHARS]
+    return {"filename": filename, "bytes": len(raw), "characters": len(extracted),
+        "truncated": truncated, "text": extracted,
+        "message": "Text extracted. Review it before sending it to the AI model."}
+
 @app.get("/")
 def home():
     return FileResponse(BASE_DIR / "static" / "index.html")
