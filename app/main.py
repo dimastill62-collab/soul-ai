@@ -26,6 +26,7 @@ AGENTS = [
     {"id":"security","name":"Security","role":"Security review","description":"Checks risks, secrets, and permissions.","status":"ready"},
     {"id":"devops","name":"DevOps","role":"Infrastructure","description":"Plans deployments and monitors services.","status":"ready"},
     {"id":"manager","name":"Manager","role":"Task management","description":"Tracks progress and priorities.","status":"ready"},
+    {"id":"team","name":"SOUL TEAM","role":"Multi-agent orchestration","description":"Coordinates specialist perspectives and combines them into one reviewed answer.","status":"online"},
     {"id":"writer","name":"Writer","role":"Writing and editing","description":"Creates clear drafts, documentation, emails, and content.","status":"ready"},
     {"id":"designer","name":"Product Designer","role":"UX and interface design","description":"Plans user flows, interfaces, visual systems, and accessibility.","status":"ready"},
     {"id":"teacher","name":"Teacher","role":"Learning and explanation","description":"Explains difficult topics step by step and builds learning plans.","status":"ready"},
@@ -309,6 +310,22 @@ def chat(payload: ChatInput, _: None = Depends(require_auth)):
     if payload.agent not in {a["id"] for a in AGENTS}:
         raise HTTPException(status_code=400,detail="Unknown agent.")
     messages = [{"role":m.role,"content":m.content} for m in payload.messages]
+    if payload.agent == "team":
+        task = messages[-1]["content"]
+        perspectives = []
+        for specialist in ("researcher", "analyst", "security", "developer"):
+            prompt = messages + [{"role":"user","content":
+                "Работай как отдельный эксперт команды SOUL. Дай краткий независимый разбор задачи ниже: "
+                "ключевые факты/допущения, решение и риски. Не повторяй ответ другого агента.\\n\\nЗадача: " + task}]
+            perspectives.append({"agent":specialist,"analysis":ask_model(prompt,specialist)})
+        synthesis = messages + [{"role":"user","content":
+            "Ты координатор SOUL TEAM. Объедини независимые заключения специалистов, разреши противоречия, "
+            "отметь неопределённость и выдай один практический ответ на языке пользователя. "
+            "Не утверждай, что внешние действия выполнены.\\n\\n"
+            + "\\n\\n".join(item["agent"].upper()+":\\n"+item["analysis"] for item in perspectives)}]
+        answer = ask_model(synthesis,"team")
+        return {"answer":answer,"agent":"team","team":[item["agent"] for item in perspectives],
+            "model":get_model_config()["model"],"provider":get_model_config()["provider"]}
     answer = ask_model(messages,payload.agent)
     return {"answer":answer,"agent":payload.agent,"model":get_model_config()["model"],"provider":get_model_config()["provider"]}
 
