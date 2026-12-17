@@ -257,7 +257,7 @@ def capabilities(_: None = Depends(require_auth)):
         {"id":"task_queue","name":"Task queue","status":"available"},
         {"id":"web_search","name":"Web search","status":"available"},
         {"id":"files","name":"File analysis","status":"available"},
-        {"id":"memory","name":"Persistent memory","status":"not_implemented"},
+        {"id":"memory","name":"Local memory","status":"available_browser"},
         {"id":"voice","name":"Voice mode","status":"available_browser"},
         {"id":"code_execution","name":"Sandboxed code execution","status":"not_implemented"},
         {"id":"external_actions","name":"External app actions","status":"approval_required"}]}
