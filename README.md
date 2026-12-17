@@ -3,11 +3,11 @@
 SOUL AI is a modular personal AI control center: one core orchestrator, specialist agents, and a web dashboard.
 
 ## Current functionality
-- FastAPI backend and responsive dashboard with Overview, AI Chat, Agents, Tasks, and Capabilities sections.
+- FastAPI backend and responsive dashboard with Overview, AI Chat, Agents, Tasks, Files, Web Search, Local Memory, and Capabilities sections.
 - OpenAI-compatible chat endpoint with selectable specialist role.
 - Configurable model provider through server environment variables; API keys are never stored in the repository.
 - Specialist roles: Developer, Researcher, Analyst, Security, DevOps, Manager.
-- Safe task routing and in-memory task journal.
+- Safe task routing and in-memory task journal.\n- Authenticated document text extraction for PDF, DOCX, XLSX, CSV, TXT, and Markdown files (10 MB upload cap; extracted text capped at 60,000 characters).\n- Authenticated DuckDuckGo web search with source links and snippets.\n- Browser voice input and speech playback where supported by the browser.\n- User-controlled local memory stored in the browser, with JSON import/export; optional inclusion in chat context.\n- Basic login throttling after repeated failed attempts and a logout control.
 - Health, status, agents, capabilities, chat, and task API endpoints.
 - External side effects are not executed automatically.
 
@@ -59,7 +59,7 @@ A free instance may sleep when idle.
 
 ## Current limitations
 
-Web search, file uploads/analysis, persistent memory, voice, sandboxed code execution, and external app actions are not implemented yet. Task history and chat history are currently in memory/browser session and do not persist across restarts or page reloads. The app should remain private until authentication is added. Do not expose it publicly with sensitive operations enabled.
+Cloud-synced persistent memory is not implemented. Local memory stays in the browser on one device and can be exported/imported as JSON; it is sent to the model only when the user enables the memory checkbox in chat. Voice features depend on browser support and microphone permission. Search depends on the external DuckDuckGo service and may be rate-limited. Sandboxed code execution and external app actions are not implemented. Task history is in memory and resets when the server restarts; chat history is kept in the current page session.
 
 No SQLite or Supabase is used.
 
@@ -73,4 +73,4 @@ The dashboard API is protected by a signed, HTTP-only, secure session cookie. Be
 
 Do not reuse passwords or commit either secret to GitHub. If either variable is missing, protected API routes remain locked. Sessions expire after seven days. The health endpoint remains public for Render health checks.
 
-The login protects dashboard API endpoints; it is not a substitute for a full multi-user identity system or a production security audit.
+The login protects dashboard API endpoints and includes basic per-process throttling after repeated failed attempts; it is not a substitute for a full multi-user identity system or a production security audit.
