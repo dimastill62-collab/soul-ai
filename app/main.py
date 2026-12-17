@@ -28,6 +28,7 @@ AGENTS = [
     {"id":"manager","name":"Manager","role":"Task management","description":"Tracks progress and priorities.","status":"ready"},
 ]
 TASKS = []
+LOGIN_FAILURES = {}
 LOCK = Lock()
 app = FastAPI(title="SOUL AI", version="0.2.0", description="Personal AI control center")
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
@@ -216,11 +217,22 @@ def home():
     return FileResponse(BASE_DIR / "static" / "index.html")
 
 @app.post("/api/auth/login")
-def login(payload: LoginInput, response: Response):
+def login(payload: LoginInput, request: Request, response: Response):
     if not auth_configured():
         raise HTTPException(status_code=503, detail="Set SOUL_ADMIN_PASSWORD and SOUL_SESSION_SECRET in Render first.")
+    client_ip = request.client.host if request.client else "unknown"
+    now = time.time()
+    with LOCK:
+        failures = [stamp for stamp in LOGIN_FAILURES.get(client_ip, []) if now - stamp < 600]
+        LOGIN_FAILURES[client_ip] = failures
+        if len(failures) >= 5:
+            raise HTTPException(status_code=429, detail="Too many failed attempts. Wait 10 minutes.")
     if not hmac.compare_digest(payload.password, os.getenv("SOUL_ADMIN_PASSWORD", "")):
+        with LOCK:
+            LOGIN_FAILURES.setdefault(client_ip, []).append(now)
         raise HTTPException(status_code=401, detail="Incorrect password.")
+    with LOCK:
+        LOGIN_FAILURES.pop(client_ip, None)
     response.set_cookie("soul_session", make_session(), httponly=True, secure=True, samesite="strict", max_age=60*60*24*7, path="/")
     return {"ok": True}
 
