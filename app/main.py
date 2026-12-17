@@ -137,7 +137,7 @@ def extract_uploaded_text(filename: str, raw: bytes) -> str:
             reader = PdfReader(BytesIO(raw))
             if reader.is_encrypted:
                 raise HTTPException(status_code=422, detail="Password-protected PDFs are not supported.")
-            return "\\n".join(page.extract_text() or "" for page in reader.pages)
+            return "\n".join(page.extract_text() or "" for page in reader.pages)
         if suffix == ".docx":
             from docx import Document
             doc = Document(BytesIO(raw))
@@ -145,7 +145,7 @@ def extract_uploaded_text(filename: str, raw: bytes) -> str:
             for table in doc.tables:
                 for row in table.rows:
                     parts.append(" | ".join(cell.text.strip() for cell in row.cells))
-            return "\\n".join(parts)
+            return "\n".join(parts)
         if suffix == ".xlsx":
             from openpyxl import load_workbook
             book = load_workbook(BytesIO(raw), read_only=True, data_only=True)
@@ -157,7 +157,7 @@ def extract_uploaded_text(filename: str, raw: bytes) -> str:
                     if any(values):
                         parts.append(" | ".join(values))
             book.close()
-            return "\\n".join(parts)
+            return "\n".join(parts)
     except HTTPException:
         raise
     except Exception as exc:
