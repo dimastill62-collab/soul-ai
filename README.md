@@ -2,46 +2,63 @@
 
 SOUL AI is a modular personal AI control center: one core orchestrator, specialist agents, and a web dashboard.
 
-## Current stage
+## Current functionality
+- FastAPI backend and responsive dashboard with Overview, AI Chat, Agents, Tasks, and Capabilities sections.
+- OpenAI-compatible chat endpoint with selectable specialist role.
+- Configurable model provider through server environment variables; API keys are never stored in the repository.
+- Specialist roles: Developer, Researcher, Analyst, Security, DevOps, Manager.
+- Safe task routing and in-memory task journal.
+- Health, status, agents, capabilities, chat, and task API endpoints.
+- External side effects are not executed automatically.
 
-This repository contains the first runnable foundation:
-- FastAPI backend and responsive SOUL CONTROL dashboard
-- Core task router with Developer, Researcher, Analyst, Security, DevOps, and Manager roles
-- In-memory task journal (no SQLite or Supabase)
-- Health and status endpoints
-- Safe-by-default operation: agents do not deploy, modify external systems, or execute shell commands autonomously
+## Configure an AI model on Render
 
-The agent roles currently provide routing and task tracking. Real model execution and external integrations must be configured explicitly; the dashboard does not pretend that placeholder agents are already autonomous.
+Open the SOUL AI service in Render → Environment and add:
+
+| Variable | Required | Example |
+|---|---|---|
+| \`OPENAI_API_KEY\` | Yes | Your provider API key |
+| \`OPENAI_MODEL\` | Yes | A model name supported by your provider |
+| \`OPENAI_BASE_URL\` | No | \`https://api.openai.com/v1\` |
+
+For another OpenAI-compatible provider, set \`OPENAI_BASE_URL\` to that provider's API root and use its model name. Keep the key private; do not put it in GitHub or task descriptions. Adding these variables may incur provider charges according to that provider's pricing. No model is included for free automatically.
+
+After saving the variables, let Render redeploy. Open the AI Chat tab and send a test message.
 
 ## Run locally
 
-```bash
+\`\`\`bash
 python -m venv .venv
 # Windows: .venv\\Scripts\\activate
 # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 uvicorn app.main:app --reload
-```
+\`\`\`
 
 Open http://127.0.0.1:8000
 
 ## Deploy on Render
 
-Create a Web Service from this repository:
 - Runtime: Python
-- Build command: `pip install -r requirements.txt`
-- Start command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+- Build command: \`pip install -r requirements.txt\`
+- Start command: \`uvicorn app.main:app --host 0.0.0.0 --port $PORT\`
+- Health check: \`/health\`
 
-A free instance may sleep when idle. In-memory tasks reset when the service restarts or redeploys. Do not store API keys in source code; add them as environment variables in the hosting dashboard.
+A free instance may sleep when idle.
 
 ## API
 
-- `GET /health`
-- `GET /api/status`
-- `GET /api/agents`
-- `GET /api/tasks`
-- `POST /api/tasks` with JSON: `{"title":"Research a topic","details":"..."}`
+- \`GET /health\`
+- \`GET /api/status\`
+- \`GET /api/capabilities\`
+- \`GET /api/agents\`
+- \`POST /api/chat\`
+- \`GET /api/tasks\`
+- \`POST /api/tasks\`
+- \`DELETE /api/tasks/{task_id}\`
 
-## Security
+## Current limitations
 
-Keep the service private until authentication is configured. Never paste broker passwords, session cookies, or private API keys into task descriptions.
+Web search, file uploads/analysis, persistent memory, voice, sandboxed code execution, and external app actions are not implemented yet. Task history and chat history are currently in memory/browser session and do not persist across restarts or page reloads. The app should remain private until authentication is added. Do not expose it publicly with sensitive operations enabled.
+
+No SQLite or Supabase is used.
