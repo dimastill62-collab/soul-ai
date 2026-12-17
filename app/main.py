@@ -11,7 +11,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException, Depends, Request, Response
+from fastapi import FastAPI, HTTPException, Depends, Request, Response, UploadFile, File
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -166,7 +166,7 @@ def capabilities(_: None = Depends(require_auth)):
         {"id":"agents","name":"Specialist agents","status":"available"},
         {"id":"task_queue","name":"Task queue","status":"available"},
         {"id":"web_search","name":"Web search","status":"not_implemented"},
-        {"id":"files","name":"File analysis","status":"not_implemented"},
+        {"id":"files","name":"File analysis","status":"available"},
         {"id":"memory","name":"Persistent memory","status":"not_implemented"},
         {"id":"voice","name":"Voice mode","status":"not_implemented"},
         {"id":"code_execution","name":"Sandboxed code execution","status":"not_implemented"},
