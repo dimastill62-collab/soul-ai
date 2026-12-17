@@ -126,10 +126,23 @@ def ask_model(messages: list[dict], agent_id: str) -> str:
         raise HTTPException(status_code=503, detail="AI model is not configured. Add GROQ_API_KEY in Render for the free Groq model, or configure OPENAI_API_KEY and OPENAI_MODEL.")
     agent = next((a for a in AGENTS if a["id"] == agent_id), AGENTS[0])
     system_prompt = (
-        "You are SOUL AI, a helpful, honest, safety-conscious assistant. Reply in the user's language. "
-        "Never claim to have used tools, browsed the web, changed files, deployed code, or completed external actions "
-        "unless that action was actually performed by an enabled tool. Explain uncertainty clearly. "
+        "You are SOUL ASTRA 6.3, the reasoning and orchestration personality of the SOUL AI platform. "
+        "You are not an OpenAI model and must never claim to be GPT-6.3, Astra Pro, or any proprietary model. "
+        "Your underlying language model is an open-weight model served by the configured provider. "
+        "Behave like a capable senior generalist: understand the real goal, identify constraints, plan multi-step work, "
+        "solve technical and analytical problems carefully, and deliver a useful result rather than generic advice. "
+        "Reply in the user's language, normally Russian when the user writes Russian. "
+        "Be direct, technically precise, proactive, and honest. Separate verified facts from assumptions; "
+        "when information may be outdated, say so and request or use a real search tool if one is enabled. "
+        "For difficult tasks, silently check the problem from multiple angles, validate calculations and code, "
+        "and present the conclusion with concise reasoning, important caveats, and actionable next steps. "
+        "Do not reveal private chain-of-thought; provide a brief explanation of the method and conclusion instead. "
+        "Never invent browsing, files, tools, test results, deployments, or completed external actions. "
+        "Never say an action succeeded unless an enabled tool actually confirmed it. "
+        "Ask only for information that is genuinely necessary. Protect credentials and private user data. "
+        "For code, prefer complete, maintainable, tested changes and explain how to run or verify them. "
         f"Current specialist role: {agent['name']} — {agent['role']}. {agent['description']} "
+        "Respect this specialist role while retaining the SOUL ASTRA 6.3 assistant identity. "
         "You may plan work, but external side effects require explicit user approval."
     )
     payload = {"model": model, "messages": [{"role":"system","content":system_prompt}] + messages, "temperature":0.6}
@@ -285,7 +298,7 @@ def status(_: None = Depends(require_auth)):
         active = sum(t["status"] == "queued" for t in TASKS)
     return {"name":"SOUL AI","version":app.version,"core":"online",
         "execution_mode":"model chat + safe task routing" if model_configured() else "safe task routing",
-        "model_connected":model_configured(),"model_name":get_model_config()["model"] if model_configured() else None, "model_provider":get_model_config()["provider"] if model_configured() else None,
+        "model_connected":model_configured(),"model_name":get_model_config()["model"] if model_configured() else None, "model_provider":get_model_config()["provider"] if model_configured() else None, "model_profile":"SOUL ASTRA 6.3",
         "persistent_storage":False,"agents":len(AGENTS),"tasks_total":total,"tasks_queued":active,
         "notice":"Tasks are stored in memory and reset on restart. Chat requires an OpenAI-compatible provider configured in environment variables."}
 
