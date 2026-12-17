@@ -1,5 +1,9 @@
+import base64
+import hashlib
+import hmac
 import json
 import os
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from threading import Lock
@@ -7,7 +11,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -26,6 +30,33 @@ TASKS = []
 LOCK = Lock()
 app = FastAPI(title="SOUL AI", version="0.2.0", description="Personal AI control center")
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
+
+class LoginInput(BaseModel):
+    password: str = Field(min_length=1, max_length=256)
+
+def auth_configured() -> bool:
+    return bool(os.getenv("SOUL_ADMIN_PASSWORD") and os.getenv("SOUL_SESSION_SECRET"))
+
+def make_session() -> str:
+    expires = str(int(time.time()) + 60 * 60 * 24 * 7)
+    secret = os.getenv("SOUL_SESSION_SECRET", "").encode()
+    signature = hmac.new(secret, expires.encode(), hashlib.sha256).hexdigest()
+    return expires + "." + signature
+
+def valid_session(token: str) -> bool:
+    if not auth_configured() or "." not in token:
+        return False
+    expires, signature = token.split(".", 1)
+    if not expires.isdigit() or int(expires) < int(time.time()):
+        return False
+    expected = hmac.new(os.getenv("SOUL_SESSION_SECRET", "").encode(), expires.encode(), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(signature, expected)
+
+def require_auth(request: Request):
+    if not auth_configured():
+        raise HTTPException(status_code=503, detail="Admin authentication is not configured. Set SOUL_ADMIN_PASSWORD and SOUL_SESSION_SECRET in Render.")
+    if not valid_session(request.cookies.get("soul_session", "")):
+        raise HTTPException(status_code=401, detail="Authentication required.")
 
 class TaskInput(BaseModel):
     title: str = Field(min_length=2, max_length=160)
@@ -94,12 +125,30 @@ def ask_model(messages: list[dict], agent_id: str) -> str:
 def home():
     return FileResponse(BASE_DIR / "static" / "index.html")
 
+@app.post("/api/auth/login")
+def login(payload: LoginInput, response: Response):
+    if not auth_configured():
+        raise HTTPException(status_code=503, detail="Set SOUL_ADMIN_PASSWORD and SOUL_SESSION_SECRET in Render first.")
+    if not hmac.compare_digest(payload.password, os.getenv("SOUL_ADMIN_PASSWORD", "")):
+        raise HTTPException(status_code=401, detail="Incorrect password.")
+    response.set_cookie("soul_session", make_session(), httponly=True, secure=True, samesite="strict", max_age=60*60*24*7, path="/")
+    return {"ok": True}
+
+@app.get("/api/auth/me")
+def auth_me(request: Request):
+    return {"configured": auth_configured(), "authenticated": valid_session(request.cookies.get("soul_session", ""))}
+
+@app.post("/api/auth/logout")
+def logout(response: Response):
+    response.delete_cookie("soul_session", path="/", secure=True, httponly=True, samesite="strict")
+    return {"ok": True}
+
 @app.get("/health")
 def health():
     return {"ok":True,"service":"SOUL AI","time":datetime.now(timezone.utc).isoformat()}
 
 @app.get("/api/status")
-def status():
+def status(_: None = Depends(require_auth)):
     with LOCK:
         total = len(TASKS)
         active = sum(t["status"] == "queued" for t in TASKS)
@@ -110,7 +159,7 @@ def status():
         "notice":"Tasks are stored in memory and reset on restart. Chat requires an OpenAI-compatible provider configured in environment variables."}
 
 @app.get("/api/capabilities")
-def capabilities():
+def capabilities(_: None = Depends(require_auth)):
     configured = model_configured()
     return {"capabilities":[
         {"id":"chat","name":"AI chat","status":"available" if configured else "needs_provider"},
@@ -124,7 +173,7 @@ def capabilities():
         {"id":"external_actions","name":"External app actions","status":"approval_required"}]}
 
 @app.post("/api/chat")
-def chat(payload: ChatInput):
+def chat(payload: ChatInput, _: None = Depends(require_auth)):
     if any(message.role not in ("user","assistant") for message in payload.messages):
         raise HTTPException(status_code=400,detail="Only user and assistant messages are accepted.")
     if payload.agent not in {a["id"] for a in AGENTS}:
@@ -134,16 +183,16 @@ def chat(payload: ChatInput):
     return {"answer":answer,"agent":payload.agent,"model":os.getenv("OPENAI_MODEL")}
 
 @app.get("/api/agents")
-def get_agents():
+def get_agents(_: None = Depends(require_auth)):
     return {"agents":AGENTS}
 
 @app.get("/api/tasks")
-def get_tasks():
+def get_tasks(_: None = Depends(require_auth)):
     with LOCK:
         return {"tasks":list(reversed(TASKS))}
 
 @app.post("/api/tasks",status_code=201)
-def create_task(payload:TaskInput):
+def create_task(payload:TaskInput, _: None = Depends(require_auth)):
     assigned = choose_agent(payload.title + " " + payload.details)
     task = {"id":str(uuid4()),"title":payload.title.strip(),"details":payload.details.strip(),
         "agent":assigned,"status":"queued","created_at":datetime.now(timezone.utc).isoformat(),
@@ -153,7 +202,7 @@ def create_task(payload:TaskInput):
     return {"task":task}
 
 @app.delete("/api/tasks/{task_id}")
-def delete_task(task_id:str):
+def delete_task(task_id:str, _: None = Depends(require_auth)):
     with LOCK:
         for index,task in enumerate(TASKS):
             if task["id"] == task_id:
