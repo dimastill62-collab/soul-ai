@@ -42,7 +42,8 @@ $('#speakLast').addEventListener('click',()=>{
  window.speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(last.content);
  utterance.lang=navigator.language||'ru-RU';window.speechSynthesis.speak(utterance);
 });
-\n$('#clearChat').onclick=()=>{history=[];$('#chatbox').innerHTML='';bubble('assistant','Диалог очищен. Чем займёмся?')};
+
+$('#clearChat').onclick=()=>{history=[];$('#chatbox').innerHTML='';bubble('assistant','Диалог очищен. Чем займёмся?')};
 $('#chatForm').addEventListener('submit',async e=>{e.preventDefault();const input=$('#chatInput'),btn=$('#sendBtn'),text=input.value.trim();if(!text)return;const savedMemory=$('#useMemory')?.checked?loadMemory():[];const messageContent=savedMemory.length?'Контекст из локальной памяти пользователя (используй только если релевантно):\n'+savedMemory.map(x=>'- '+x.title+': '+x.value).join('\n')+'\n\nЗапрос пользователя: '+text:text;history.push({role:'user',content:messageContent});bubble('user',text);input.value='';btn.disabled=true;const wait=bubble('assistant','SOUL думает…');try{const result=await api('/api/chat',{method:'POST',body:JSON.stringify({messages:history,agent:$('#agentSelect').value})});wait.textContent=result.answer;history.push({role:'assistant',content:result.answer});$('#chatNotice').textContent='Ответ получен от модели '+result.model+'.'}catch(err){wait.textContent=err.message;wait.classList.add('error');history.pop();$('#chatNotice').textContent='Проверь настройки AI-провайдера в Render.'}finally{btn.disabled=false;input.focus()}});
 $('#chatInput').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#chatForm').requestSubmit()}});
 function statusText(s){return ({available:'Доступно',available_browser:'Доступно в браузере',needs_provider:'Нужен API-провайдер',not_implemented:'Пока не реализовано',approval_required:'Требуется подтверждение'})[s]||s}
@@ -81,5 +82,6 @@ $('#sendFileToChat').addEventListener('click',()=>{
  $('#chatInput').value='Проанализируй содержимое загруженного документа: выдели главное, важные факты, риски и следующие действия.\n\n'+extractedDocument.slice(0,50000);
  $('#chatForm').requestSubmit();
 });
-\ncheckAuth();setInterval(()=>{if($('#authScreen').hidden)refresh()},15000);
+
+checkAuth();setInterval(()=>{if($('#authScreen').hidden)refresh()},15000);
 </script></body></html>
