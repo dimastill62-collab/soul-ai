@@ -164,6 +164,34 @@ def extract_uploaded_text(filename: str, raw: bytes) -> str:
         raise HTTPException(status_code=422, detail=f"Could not read this file. It may be damaged or unsupported: {type(exc).__name__}.") from exc
     raise HTTPException(status_code=415, detail="Unsupported file type.")
 
+
+class SearchInput(BaseModel):
+    query: str = Field(min_length=2, max_length=250)
+
+@app.post("/api/search")
+async def web_search(payload: SearchInput, request: Request, _: None = Depends(require_auth)):
+    query = payload.query.strip()
+    if len(query) < 2:
+        raise HTTPException(status_code=400, detail="Enter at least 2 characters.")
+    try:
+        def run_search():
+            from ddgs import DDGS
+            return list(DDGS(timeout=12).text(query, max_results=8, backend="auto"))
+        raw_results = await asyncio.wait_for(asyncio.to_thread(run_search), timeout=16)
+        results = []
+        for item in raw_results:
+            url = str(item.get("href") or item.get("url") or "")
+            if not url.startswith(("https://", "http://")):
+                continue
+            results.append({"title": str(item.get("title") or "Untitled")[:300],
+                "url": url[:2000], "snippet": str(item.get("body") or item.get("snippet") or "")[:1200]})
+        return {"query": query, "results": results, "count": len(results),
+            "notice": "Search results are external sources. Check dates and verify important claims."}
+    except asyncio.TimeoutError as exc:
+        raise HTTPException(status_code=504, detail="Web search timed out. Try again.") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Web search is temporarily unavailable: {type(exc).__name__}.") from exc
+
 @app.post("/api/files/extract")
 async def extract_file(file: UploadFile = File(...), _: None = Depends(require_auth)):
     filename = Path(file.filename or "upload").name
@@ -226,7 +254,7 @@ def capabilities(_: None = Depends(require_auth)):
         {"id":"chat","name":"AI chat","status":"available" if configured else "needs_provider"},
         {"id":"agents","name":"Specialist agents","status":"available"},
         {"id":"task_queue","name":"Task queue","status":"available"},
-        {"id":"web_search","name":"Web search","status":"not_implemented"},
+        {"id":"web_search","name":"Web search","status":"available"},
         {"id":"files","name":"File analysis","status":"available"},
         {"id":"memory","name":"Persistent memory","status":"not_implemented"},
         {"id":"voice","name":"Voice mode","status":"available_browser"},
