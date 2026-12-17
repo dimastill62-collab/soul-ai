@@ -86,15 +86,33 @@ def choose_agent(text: str) -> str:
             return agent
     return "manager"
 
+def get_model_config() -> dict:
+    groq_key = os.getenv("GROQ_API_KEY", "").strip()
+    if groq_key:
+        return {
+            "api_key": groq_key,
+            "model": os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip(),
+            "base_url": os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1").strip().rstrip("/"),
+            "provider": "Groq",
+        }
+    return {
+        "api_key": os.getenv("OPENAI_API_KEY", "").strip(),
+        "model": os.getenv("OPENAI_MODEL", "").strip(),
+        "base_url": os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").strip().rstrip("/"),
+        "provider": "OpenAI",
+    }
+
 def model_configured() -> bool:
-    return bool(os.getenv("OPENAI_API_KEY") and os.getenv("OPENAI_MODEL"))
+    config = get_model_config()
+    return bool(config["api_key"] and config["model"])
 
 def ask_model(messages: list[dict], agent_id: str) -> str:
-    api_key = os.getenv("OPENAI_API_KEY", "").strip()
-    model = os.getenv("OPENAI_MODEL", "").strip()
-    base_url = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").strip().rstrip("/")
+    config = get_model_config()
+    api_key = config["api_key"]
+    model = config["model"]
+    base_url = config["base_url"]
     if not api_key or not model:
-        raise HTTPException(status_code=503, detail="AI model is not configured. Set OPENAI_API_KEY and OPENAI_MODEL in Render environment variables.")
+        raise HTTPException(status_code=503, detail="AI model is not configured. Add GROQ_API_KEY in Render for the free Groq model, or configure OPENAI_API_KEY and OPENAI_MODEL.")
     agent = next((a for a in AGENTS if a["id"] == agent_id), AGENTS[0])
     system_prompt = (
         "You are SOUL AI, a helpful, honest, safety-conscious assistant. Reply in the user's language. "
@@ -256,7 +274,7 @@ def status(_: None = Depends(require_auth)):
         active = sum(t["status"] == "queued" for t in TASKS)
     return {"name":"SOUL AI","version":app.version,"core":"online",
         "execution_mode":"model chat + safe task routing" if model_configured() else "safe task routing",
-        "model_connected":model_configured(),"model_name":os.getenv("OPENAI_MODEL") if model_configured() else None,
+        "model_connected":model_configured(),"model_name":get_model_config()["model"] if model_configured() else None, "model_provider":get_model_config()["provider"] if model_configured() else None,
         "persistent_storage":False,"agents":len(AGENTS),"tasks_total":total,"tasks_queued":active,
         "notice":"Tasks are stored in memory and reset on restart. Chat requires an OpenAI-compatible provider configured in environment variables."}
 
@@ -282,7 +300,7 @@ def chat(payload: ChatInput, _: None = Depends(require_auth)):
         raise HTTPException(status_code=400,detail="Unknown agent.")
     messages = [{"role":m.role,"content":m.content} for m in payload.messages]
     answer = ask_model(messages,payload.agent)
-    return {"answer":answer,"agent":payload.agent,"model":os.getenv("OPENAI_MODEL")}
+    return {"answer":answer,"agent":payload.agent,"model":get_model_config()["model"],"provider":get_model_config()["provider"]}
 
 @app.get("/api/agents")
 def get_agents(_: None = Depends(require_auth)):
